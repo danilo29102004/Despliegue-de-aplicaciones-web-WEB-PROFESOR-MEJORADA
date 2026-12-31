@@ -1,0 +1,10 @@
+<?php /* Una lámina en el muro. Usa $product, $sizes y, si va en grande, $big. */ ?>
+<li class="tile <?= wall($product) ?><?= !empty($big) ? ' big' : '' ?>">
+    <a href="index.php?c=product&amp;show=<?= $product->getId() ?>">
+        <?= productImage($product, $sizes) ?>
+        <span class="tile-text">
+            <strong><?= e($product->getName()) ?></strong>
+            <span><?= $product->getStock() > 0 ? euros($product->getPriceCents()) : 'Agotada' ?></span>
+        </span>
+    </a>
+</li>

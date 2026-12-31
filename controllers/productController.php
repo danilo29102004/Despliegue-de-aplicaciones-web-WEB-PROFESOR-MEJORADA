@@ -1,84 +1,116 @@
 <?php
 
-require_once __DIR__ . '/../helpers/fileHelper.php';
+/** Revisa el formulario de producto. Devuelve los datos limpios y los errores por campo. */
+function readProductForm(): array
+{
+    $values = ['name' => postText('name'), 'description' => postText('description'), 'price' => postText('price'), 'stock' => postText('stock')];
+    $errors = [];
 
-if(isset($_GET['new'])){
-    require_once("views/newProduct.phtml");
-    exit;
+    if ($values['name'] === '' || strlen($values['name']) > 150) {
+        $errors['name'] = 'Pon un nombre de hasta 150 caracteres.';
+    }
+    if ($values['description'] === '' || strlen($values['description']) > 2000) {
+        $errors['description'] = 'Pon una descripción de hasta 2.000 caracteres.';
+    }
+    // Se admite 24, 24,50 y 24.50
+    $priceCents = 0;
+    if (preg_match('/^(\d{1,5})(?:[.,](\d{1,2}))?$/', $values['price'], $m)) {
+        $priceCents = (int) $m[1] * 100 + (int) str_pad($m[2] ?? '0', 2, '0');
+    }
+    if ($priceCents <= 0) {
+        $errors['price'] = 'Pon un precio mayor que cero, por ejemplo 24,50.';
+    }
+    $stock = postInt('stock', 0, 100000);
+    if ($stock === null) {
+        $errors['stock'] = 'Pon un número entero, cero o más.';
+    }
+
+    return [$values, $priceCents, $stock ?? 0, $errors];
 }
 
-if(isset($_GET['add']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin'){
-    if(isset($_POST['name']) && isset($_POST['description']) && isset($_POST['price']) && isset($_POST['stock'])){
-        if(fileHelper::uploadFile(
-            $_FILES['image']['tmp_name'],
-            $_FILES['image']['name']
-        )){
-            $fileName = $_FILES['image']['name'];
-           
+function hasUpload(): bool
+{
+    return is_array($_FILES['image'] ?? null) && !is_array($_FILES['image']['error']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE;
+}
+
+if (isset($_GET['show'])) {
+    $product = ProductRepository::getProductById(getId('show')) ?? notFound();
+    $others = array_filter(ProductRepository::getProducts(), fn (Product $other) => $other->getId() !== $product->getId());
+    // Las que siguen en el catálogo; al llegar al final, se vuelve al principio.
+    usort($others, fn (Product $a, Product $b) => [$a->getId() < $product->getId(), $a->getId()] <=> [$b->getId() < $product->getId(), $b->getId()]);
+    view('productView', ['product' => $product, 'others' => array_slice($others, 0, 4)], $product->getName());
+}
+
+if (isset($_GET['list'])) {
+    redirect();
+}
+
+// De aquí para abajo, todo es de administración.
+if (array_intersect(['new', 'add', 'panelAdmin', 'delete', 'productsAdmin', 'update', 'edit'], array_keys($_GET)) === []) {
+    notFound();
+}
+requireAdmin();
+
+if (isset($_GET['panelAdmin'])) {
+    view('panelAdmin', ['orders' => OrderRepository::getAllOrders()], 'Pedidos');
+}
+
+if (isset($_GET['productsAdmin'])) {
+    view('productsAdmin', ['products' => ProductRepository::getProducts()], 'Productos');
+}
+
+if (isset($_GET['new'])) {
+    view('productForm', ['product' => null, 'values' => ['name' => '', 'description' => '', 'price' => '', 'stock' => ''], 'errors' => []], 'Nuevo producto');
+}
+
+if (isset($_GET['edit'])) {
+    $product = ProductRepository::getProductById(getId('edit')) ?? notFound();
+    $values = [
+        'name' => $product->getName(),
+        'description' => $product->getDescription(),
+        'price' => number_format($product->getPriceCents() / 100, 2, ',', ''),
+        'stock' => (string) $product->getStock(),
+    ];
+    view('productForm', ['product' => $product, 'values' => $values, 'errors' => []], 'Editar producto');
+}
+
+if (isset($_GET['add']) || isset($_GET['update'])) {
+    requirePost();
+    $isNew = isset($_GET['add']);
+    $product = $isNew ? null : (ProductRepository::getProductById(postInt('id', 1, PHP_INT_MAX) ?? 0) ?? notFound());
+    [$values, $priceCents, $stock, $errors] = readProductForm();
+
+    if ($isNew && !hasUpload()) {
+        $errors['image'] = 'Elige una imagen para el producto.';
+    }
+    $image = $product?->getImage() ?? '';
+    if ($errors === [] && hasUpload()) {
+        try {
+            $image = fileHelper::uploadImage($_FILES['image']);
+        } catch (InvalidArgumentException $e) {
+            $errors['image'] = $e->getMessage();
         }
-        else {
-            $fileName = "";
+    }
+    if ($errors !== []) {
+        view('productForm', ['product' => $product, 'values' => $values, 'errors' => $errors], $isNew ? 'Nuevo producto' : 'Editar producto', 422);
+    }
+
+    if ($isNew) {
+        ProductRepository::addProduct($values['name'], $values['description'], $priceCents, $stock, $image);
+        flash('Producto creado.');
+    } else {
+        ProductRepository::updateProduct($product->getId(), $values['name'], $values['description'], $priceCents, $stock, $image);
+        if ($image !== $product->getImage()) {
+            fileHelper::deleteImage($product->getImage());
         }
-
-
-        move_uploaded_file($_FILES['image']['tmp_name'], 'uploads/'.$_FILES['image']['name']);
-        $q= "INSERT INTO products VALUES (NULL, '". $_POST['name'] ."', '". $_POST['description'] ."', ". $_POST['price'] .", ". $_POST['stock'] ." , '". $_FILES['image']['name'] ."')";
-        $db=DB::connect();
-        $db->query($q);
-        if($db->insert_id){
-            header("Location: index.php");
-            exit;
-        }
+        flash('Cambios guardados.');
     }
-
-header("Location: index.php?c=product&new");
-exit;
+    redirect('c=product&productsAdmin');
 }
-if(isset($_GET['panelAdmin']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin'){
-    $products = ProductRepository::getProducts();
-    $orders = OrderRepository::getAllOrders();
-    require_once("./views/panelAdmin.phtml");
-    exit;
-}
-//borar producto
-if(isset($_GET['delete']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin'){
-    $productId = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-    if($productId === false || $productId === null || $productId <= 0){
-        http_response_code(400);
-        exit('Identificador de producto no válido.');
-    }
 
-    if(!ProductRepository::deleteProductById($productId)){
-        http_response_code(400);
-        exit('No se pudo eliminar el producto.');
-    }
-
-    header('location: index.php?c=product&panelAdmin');
-    exit;
-}
-if(isset($_GET['productsAdmin']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin'){
-    $products = ProductRepository::getProducts();
-    require_once("./views/productsAdmin.phtml");
-    exit;
-}
-if(isset($_GET['update']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin'){
-    $productId = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-    $name = trim($_POST['name'] ?? '');
-    $description = trim($_POST['description'] ?? '');
-    $price = filter_input(INPUT_POST, 'price', FILTER_VALIDATE_FLOAT);
-    $stock = filter_input(INPUT_POST, 'stock', FILTER_VALIDATE_INT);
-
-    header('location: index.php?c=product&productsAdmin');
-    exit;
-}
-if(isset($_GET['edit']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin'){
-    $productId = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-    if($productId === false || $productId === null || $productId <= 0){
-        http_response_code(400);
-        exit('Identificador de producto no válido.');
-    }
-
-    $product = ProductRepository::getProductById($productId);
-    require_once("./views/editarProductosView.phtml");
-    exit;
+if (isset($_GET['delete'])) {
+    requirePost();
+    $done = ProductRepository::retireProduct(postInt('id', 1, PHP_INT_MAX) ?? 0);
+    flash($done ? 'Producto retirado de la venta.' : 'Ese producto ya no estaba a la venta.', $done ? 'ok' : 'error');
+    redirect('c=product&productsAdmin');
 }

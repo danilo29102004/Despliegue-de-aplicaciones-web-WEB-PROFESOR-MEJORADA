@@ -1,0 +1,39 @@
+<?php $walls = ['yeso' => 'Yeso', 'arcilla' => 'Arcilla', 'albero' => 'Albero', 'cipres' => 'Ciprés', 'noche' => 'Noche']; ?>
+<article class="product">
+    <div class="stage" data-wall="yeso">
+        <?= productImage($product, '(max-width: 900px) 90vw, 55vw', 'Lámina ' . $product->getName() . ' en un marco de roble', false) ?>
+    </div>
+    <div class="info">
+        <h1><?= e($product->getName()) ?></h1>
+        <p class="price"><?= euros($product->getPriceCents()) ?></p>
+        <p class="description"><?= nl2br(e($product->getDescription())) ?></p>
+        <fieldset class="swatches" hidden>
+            <legend>Color de tu pared</legend>
+            <?php foreach ($walls as $key => $label): ?>
+                <label><input type="radio" name="wall" value="<?= $key ?>"<?= $key === 'yeso' ? ' checked' : '' ?>><span class="swatch <?= $key ?>"></span><?= $label ?></label>
+            <?php endforeach ?>
+        </fieldset>
+        <?php if ($product->getStock() > 0): ?>
+            <form action="index.php?c=order&amp;add" method="post" class="buy">
+                <?= tokenField() ?>
+                <input type="hidden" name="id" value="<?= $product->getId() ?>">
+                <label for="quantity">Cantidad</label>
+                <input type="number" id="quantity" name="quantity" value="1" min="1" max="<?= min($product->getStock(), OrderLineRepository::MAX_UNITS) ?>" required>
+                <button>Añadir al carrito</button>
+            </form>
+            <?php if ($product->getStock() <= 5): ?>
+                <p class="note"><?= $product->getStock() === 1 ? 'Queda 1 unidad.' : 'Quedan ' . $product->getStock() . ' unidades.' ?></p>
+            <?php endif ?>
+        <?php else: ?>
+            <p class="note">Agotada por ahora.</p>
+        <?php endif ?>
+    </div>
+</article>
+<?php if ($others !== []): ?>
+<section aria-labelledby="otras">
+    <h2 class="section-title" id="otras">Otros trazados</h2>
+    <ul class="wall others">
+        <?php foreach ($others as $product): $sizes = '(max-width: 760px) 50vw, 25vw'; $big = false; require __DIR__ . '/layout/tile.phtml'; endforeach ?>
+    </ul>
+</section>
+<?php endif ?>

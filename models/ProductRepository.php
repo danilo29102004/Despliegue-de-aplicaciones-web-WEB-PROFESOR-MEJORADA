@@ -1,73 +1,46 @@
 <?php
 
-class ProductRepository{
-
-    public static function getProducts(){
-        $db=DB::connect();
-        $query="SELECT * FROM products";
-        $result=$db->query($query);
-        $products=[];
-        while($product=$result->fetch_assoc()){
-            $products[]=new Product($product['id'], $product['name'], $product['description'], $product['price'], $product['stock'], $product['img']);
-        }
-        return $products;
+class ProductRepository
+{
+    /** @return Product[] */
+    public static function getProducts(): array
+    {
+        return array_map([Product::class, 'fromRow'], DB::run('SELECT * FROM products WHERE active = 1 ORDER BY id')->fetchAll());
     }
 
-    public static function getProductById($id){
-        $db=DB::connect();
-        $query="SELECT * FROM products WHERE id=$id";
-        $result=$db->query($query);
-        $product=$result->fetch_assoc();
-        return new Product($product['id'], $product['name'], $product['description'], $product['price'], $product['stock'], $product['img']);
+    public static function getProductById(int $id): ?Product
+    {
+        $row = DB::run('SELECT * FROM products WHERE id = ? AND active = 1', [$id])->fetch();
+
+        return $row ? Product::fromRow($row) : null;
     }
 
-    public static function deleteProductById($id){
-        $db = DB::connect();
-        $query = 'DELETE FROM products WHERE id = ?';
-        $statement = $db->prepare($query);
-        $statement->bind_param('i', $id);
+    public static function addProduct(string $name, string $description, int $priceCents, int $stock, string $image): int
+    {
+        DB::run(
+            'INSERT INTO products (name, description, price, stock, img, active) VALUES (?, ?, ?, ?, ?, 1)',
+            [$name, $description, self::decimal($priceCents), $stock, $image]
+        );
 
-        if(!$statement->execute()){
-            $statement->close();
-            return false;
-        }
-
-        $deleted = $statement->affected_rows > 0;
-        $statement->close();
-        return $deleted;
-    }
-    public static function addProduct($name, $description, $price, $stock,){
-        $db = DB::connect();
-        $query = 'INSERT INTO products (name, description, price, stock, img) VALUES (?, ?, ?, ?, ?)';
-        $statement = $db->prepare($query);
-        $statement->bind_param('ssdi', $name, $description, $price, $stock);
-
-        if(!$statement->execute()){
-            $statement->close();
-            return false;
-        }
-
-        $inserted = $statement->affected_rows > 0;
-        $statement->close();
-        return $inserted;
-    }
-    public static function updateProduct($id, $name, $description, $price, $stock, $image){
-        $db = DB::connect();
-        $query = 'UPDATE products SET name = ?, description = ?, price = ?, stock = ? WHERE id = ?';
-        $statement = $db->prepare($query);
-        $statement->bind_param('ssdii', $name, $description, $price, $stock, $id);
-
-        if(!$statement->execute()){
-            $statement->close();
-            return false;
-        }
-
-        $updated = $statement->affected_rows > 0;
-        $statement->close();
-        return $updated;
+        return (int) DB::connect()->lastInsertId();
     }
 
+    public static function updateProduct(int $id, string $name, string $description, int $priceCents, int $stock, string $image): void
+    {
+        DB::run(
+            'UPDATE products SET name = ?, description = ?, price = ?, stock = ?, img = ? WHERE id = ?',
+            [$name, $description, self::decimal($priceCents), $stock, $image, $id]
+        );
+    }
 
-    
-    
+    /** Se retira de la venta sin borrarlo, para que los pedidos antiguos sigan completos. */
+    public static function retireProduct(int $id): bool
+    {
+        return DB::run('UPDATE products SET active = 0 WHERE id = ? AND active = 1', [$id])->rowCount() === 1;
+    }
+
+    public static function decimal(int $cents): string
+    {
+        return sprintf('%d.%02d', intdiv($cents, 100), $cents % 100);
+    }
 }

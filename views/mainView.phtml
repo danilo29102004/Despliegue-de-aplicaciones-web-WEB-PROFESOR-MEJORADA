@@ -1,49 +1,53 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-</head>
-<body>
-    BIENVENIDOS A ESTA TIENDA
+<section class="hero">
+    <picture>
+        <source media="(max-width: 760px)" srcset="img/portada-movil.webp" width="1170" height="2100">
+        <img src="img/portada.webp" srcset="img/portada-1280.webp 1280w, img/portada.webp 2560w" sizes="100vw" width="2560" height="1440" fetchpriority="high" alt="La lámina Lazo de ocho, enmarcada en roble, en una pared con la luz de una ventana">
+    </picture>
+    <div class="hero-text">
+        <h1>La geometría de Granada, para tu pared</h1>
+        <p>Láminas de 30 × 40 cm inspiradas en los mosaicos nazaríes.</p>
+        <a class="button" href="#laminas">Ver las láminas</a>
+    </div>
+</section>
 
-    <br><br>
-    <?php
-    echo "<a href='index.php?c=order&historis'>historial de pedidos</a>";
-    
-    if(isset($_SESSION['user'])){ 
-        echo "hola ".$_SESSION['user']->getUsername(). "<a href='index.php?c=user&logout'>salir</a> <a href='index.php?c=order&show'>ver pedido</a>";
-    }    if(isset($_SESSION['user'])) {
-        echo "<a href='index.php?c=product&list'>Lista de productos</a>";
-    }
-    else {
-        ?>  
-    <a href="index.php?login">Entrar</a> <a href="index.php?register">Registrate</a> 
+<section class="trace" aria-labelledby="trazado">
+    <div class="trace-stage">
+        <div class="trace-text">
+            <h2 id="trazado">Cómo nace un lazo de ocho</h2>
+            <ol>
+                <li>Primero, una red de octógonos y cuadrados.</li>
+                <li>Del centro de cada lado salen dos líneas.</li>
+                <li>Al cruzarse, dentro de cada octógono aparece una estrella.</li>
+                <li>La línea se convierte en cinta y entra el color.</li>
+            </ol>
+        </div>
+        <div class="trace-art"><img src="img/trazado.svg" alt="Trazado completo del lazo de ocho" width="1000" height="1000" loading="lazy"></div>
+    </div>
+</section>
 
-    <?php
-    }
+<section class="closeup">
+    <img src="img/detalle.webp" srcset="img/detalle-1280.webp 1280w, img/detalle.webp 2560w" sizes="100vw" width="2560" height="1440" loading="lazy" alt="Detalle de la lámina y del canto del marco">
+    <div class="band">
+        <h2>Sigue una cinta con el dedo</h2>
+        <p>Pasa de una estrella a la siguiente y no se corta hasta el borde del papel. Así se reconoce un lazo bien trazado.</p>
+    </div>
+</section>
 
-    if(isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin') {
-        
-        //panel de admin
-        echo "<a href='index.php?c=product&panelAdmin'>panel de admin</a>";
-    }
+<section id="laminas" aria-labelledby="catalogo">
+    <ul class="wall">
+        <li class="wall-title"><h2 id="catalogo"><?= $products === [] ? 'Ahora mismo no hay láminas a la venta' : 'Elige tu trazado' ?></h2></li>
+        <?php foreach ($products as $i => $product):
+            $big = $i === 0 || $i === 3;
+            $sizes = $big ? '(max-width: 760px) 100vw, 50vw' : '(max-width: 760px) 50vw, 25vw';
+            require __DIR__ . '/layout/tile.phtml';
+        endforeach ?>
+    </ul>
+</section>
 
-echo "<br><br>";
-
-    foreach($products as $product){
-        echo $product->getName();
-    ?>
-        <form action="index.php?c=order&add" method="POST">
-            <input type="hidden" name="id" <?php echo 'value="'.$product->getId().'"'; ?>>
-            <input type="number" name="quantity" value="1">
-            <input type="submit" value="Añadir al carrito">
-            
-            
-        </form>
-    <?php
-    }
-    ?>
-</body>
-</html>
+<section class="room">
+    <img src="img/casa.webp" srcset="img/casa-1280.webp 1280w, img/casa.webp 2560w" sizes="100vw" width="2560" height="1440" loading="lazy" alt="Tres láminas en fila sobre un banco de madera">
+    <div class="band">
+        <h2>Una sola, o tres en fila</h2>
+        <p>Todas miden lo mismo, así que combinan sin medir. En la página de cada lámina puedes verla sobre el color de tu pared.</p>
+    </div>
+</section>

@@ -1,31 +1,26 @@
 <?php
 
-class User{
-
-    private $id;
-    private $username;
-    private $rol;   
-  
-    public function __construct($id, $username, $rol="user") {
-        $this->id = $id;
-        $this->username = $username;
-        $this->rol = $rol;
+class User
+{
+    public function __construct(
+        private int $id,
+        private string $username,
+        private string $rol = 'user'
+    ) {
     }
 
-    public function getId() {
+    public function getId(): int
+    {
         return $this->id;
     }
 
-    public function getUsername() {
+    public function getUsername(): string
+    {
         return $this->username;
     }
 
-    public function getRol() {
+    public function getRol(): string
+    {
         return $this->rol;
     }
-    public function setRol($rol) {
-        $this->rol = $rol;
-    }
-
-
 }

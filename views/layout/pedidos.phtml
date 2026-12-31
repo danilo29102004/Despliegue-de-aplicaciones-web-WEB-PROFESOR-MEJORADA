@@ -1,0 +1,26 @@
+<?php /* Lista de pedidos compartida por el historial y el panel. Usa $orders, $cancelAction y $showBuyer. */ ?>
+<ul class="orders">
+    <?php foreach ($orders as $order): ?>
+        <li<?= $order->getStatus() === Order::CANCELLED ? ' class="cancelled"' : '' ?>>
+            <div>
+                <h2>Pedido <?= $order->getId() ?></h2>
+                <p><?= e($order->getDate()) ?><?php if ($showBuyer): ?><br><?= e($order->getBuyerName()) ?><?php endif ?></p>
+            </div>
+            <ul>
+                <?php foreach ($order->getOrderLines() as $line): ?>
+                    <li><span class="thumb <?= wall($line->getProduct()) ?>"><?= productImage($line->getProduct(), '48px') ?></span><?= $line->getQuantity() ?> × <?= e($line->getProduct()->getName()) ?></li>
+                <?php endforeach ?>
+            </ul>
+            <p class="amount"><?= euros($order->getTotalCents()) ?></p>
+            <?php if ($order->getStatus() === Order::PLACED): ?>
+                <form action="index.php?c=order&amp;<?= $cancelAction ?>" method="post">
+                    <?= tokenField() ?>
+                    <input type="hidden" name="id" value="<?= $order->getId() ?>">
+                    <button class="link" aria-label="Anular el pedido <?= $order->getId() ?>">Anular</button>
+                </form>
+            <?php else: ?>
+                <p>Anulado</p>
+            <?php endif ?>
+        </li>
+    <?php endforeach ?>
+</ul>

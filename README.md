@@ -1,44 +1,58 @@
-# Tienda online en PHP (MVC sin framework)
+# Tienda de láminas en PHP y MySQL
 
-Tienda online construida con **PHP puro y MySQL**, siguiendo una arquitectura **MVC** propia con patrón **Repository** para el acceso a datos. Proyecto del módulo de Despliegue de Aplicaciones Web (DAW).
+![Portada de la tienda](docs/portada.jpg)
 
-![PHP](https://img.shields.io/badge/PHP-8-777BB4?style=flat-square&logo=php&logoColor=white)
-![MySQL](https://img.shields.io/badge/MySQL-mysqli-4479A1?style=flat-square&logo=mysql&logoColor=white)
+Puesta al día de una tienda hecha en clase, en PHP sin framework. Se mantienen su estructura (MVC con repositorios) y sus direcciones; cambian la seguridad, el funcionamiento de los pedidos y el diseño. Qué se ha cambiado y por qué: [docs/CAMBIOS.md](docs/CAMBIOS.md).
 
-## Funcionalidades
+Es una demostración: los pedidos no se cobran ni se envían, los trazados se han dibujado con código para este proyecto y las fotografías son imágenes generadas en 3D con Blender.
 
-- Registro e inicio de sesión de usuarios
-- Catálogo de productos y proceso de compra
-- Historial de pedidos y detalle de cada pedido
-- Panel de administración: alta, edición y gestión de productos con subida de imágenes
+## De dónde sale
+
+- **Base:** la web que dio el profesor en clase, publicada con su permiso. El primer guardado de este repositorio ya la mezcla con mejoras, así que no se puede separar línea a línea.
+- **Añadido por Daniel Villegas en clase:** quitar productos del carrito, borrar pedidos del historial, panel de administración, edición y borrado de productos.
+- **Esta versión:** renovación hecha con mucho apoyo de IA.
+
+![Ficha con prueba de color de pared](docs/ficha.jpg)
+
+La versión de partida era insegura y sigue en el historial solo para poder comparar: no la uses en una web real.
+
+## Arrancarla en Windows
+
+Hace falta PHP 8.1 o superior con `pdo_sqlite` activado. No hay que instalar MySQL ni Composer. Desde esta carpeta, en PowerShell:
+
+```powershell
+php bin/instalar.php
+php -S localhost:8000 -t public
+```
+
+El primer comando enseña el usuario y la contraseña de administración y de un cliente de prueba. Después, abre http://localhost:8000. Para empezar de cero, borra `var/tienda.sqlite` y repite.
+
+Las imágenes que se suben desde el panel se enseñan tal cual. Las del catálogo son recortes con fondo transparente (`…-marco.webp`), por eso se puede cambiar el color de la pared.
+
+## Pruebas
+
+```powershell
+php tests/run.php
+```
+
+Usa una base de datos temporal; no toca la tuya.
+
+## Con MySQL o MariaDB
+
+Copia `.env.example` a `.env`, pon tus datos y ejecuta `php bin/instalar.php`. Para conservar los datos de la tienda original, usa `database/migrar-desde-original.sql` en vez del instalador, con una copia de seguridad hecha, y pasa a `public/uploads` solo las imágenes que reconozcas.
+
+En un servidor, la carpeta pública tiene que ser `public/`, nunca la raíz del proyecto.
 
 ## Estructura
 
 ```
-index.php        # Front controller / enrutado
-controllers/     # mainController, productController, orderController, userController
-models/          # Entidades (User, Product, Order, OrderLine) y sus repositorios
-views/           # Vistas .phtml
-helpers/         # Utilidades (subida de ficheros)
-db.php           # Conexión a MySQL configurable por variables de entorno
+public/       Lo único visible desde internet: index.php, estilos, JavaScript e imágenes
+controllers/  Qué hacer con cada petición
+models/       Productos, pedidos y usuarios, con sus consultas
+views/        Páginas
+helpers/      Permisos, formularios y subida de imágenes
+database/     Tablas y paso desde la versión original
+tests/        Pruebas de la tienda completa
 ```
 
-## Puesta en marcha
-
-1. Clona el repositorio en tu servidor local (Apache/XAMPP o `php -S localhost:8000`).
-2. Crea la base de datos en MySQL.
-3. Copia `.env.example` a `.env` y pon tus credenciales:
-
-   ```ini
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_USER=tu_usuario
-   DB_PASS=tu_contraseña
-   DB_NAME=tu_base_de_datos
-   ```
-
-4. Abre la aplicación en el navegador.
-
-## Autor
-
-**Daniel Villegas** — [GitHub](https://github.com/danilo29102004)
+Letra: Hanken Grotesk, licencia SIL OFL 1.1 (incluida en `public/fuentes`).
