@@ -1,27 +1,45 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-</head>
-<body>
-    este es tu pedido<br>
-
-    <?php
-echo "fecha: ".$order->getDate()."<br>";
-
-foreach($order->getOrderLines() as $ol){
-    echo $ol->getProduct()->getName(). " - ".$ol->getQuantity()." - ".$ol->getPrice()."<br>" . "<a href=\"index.php?c=order&deleteLine=" . $ol->getId() . "\">Eliminar</a><br>";
-}
-
-echo "total: ".$order->getTotal();
-?>
-<br>
-<a href="../index.php?c=order&checkout=<?= $order->getId() ?>">
-    Finalizar pedido
-</a>
-
-
-</body>
-</html>
+<div class="sheet">
+<h1>Tu carrito</h1>
+<?php if ($order === null || $order->getOrderLines() === []): ?>
+    <p>Está vacío.</p>
+    <p><a href="index.php">Ver las láminas</a></p>
+<?php else: ?>
+    <ul class="lines">
+        <?php foreach ($order->getOrderLines() as $line): $product = $line->getProduct(); ?>
+            <li>
+                <span class="thumb <?= wall($product) ?>"><?= productImage($product, '96px') ?></span>
+                <div class="line-name">
+                    <strong><?= e($product->getName()) ?></strong>
+                    <span><?= euros($line->getPriceCents()) ?> cada una</span>
+                    <?php if (!$line->isAvailable()): ?>
+                        <span class="field-error"><?= $product->isActive() && $product->getStock() > 0 ? 'Solo quedan ' . $product->getStock() . '. Baja la cantidad.' : 'Ya no está disponible. Quítala para continuar.' ?></span>
+                    <?php endif ?>
+                </div>
+                <form action="index.php?c=order&amp;updateLine" method="post" class="qty">
+                    <?= tokenField() ?>
+                    <input type="hidden" name="id" value="<?= $line->getId() ?>">
+                    <input type="number" name="quantity" value="<?= $line->getQuantity() ?>" min="1" max="<?= max(1, min($product->getStock(), OrderLineRepository::MAX_UNITS)) ?>" aria-label="Cantidad de <?= e($product->getName()) ?>" required>
+                    <button class="link">Cambiar</button>
+                </form>
+                <form action="index.php?c=order&amp;deleteLine" method="post">
+                    <?= tokenField() ?>
+                    <input type="hidden" name="id" value="<?= $line->getId() ?>">
+                    <button class="link" aria-label="Quitar <?= e($product->getName()) ?>">Quitar</button>
+                </form>
+                <span class="amount"><?= euros($line->getTotalCents()) ?></span>
+            </li>
+        <?php endforeach ?>
+    </ul>
+    <div class="checkout">
+        <p class="total">Total <strong><?= euros($order->getTotalCents()) ?></strong></p>
+        <?php if ($order->canBePlaced()): ?>
+            <form action="index.php?c=order&amp;checkout" method="post">
+                <?= tokenField() ?>
+                <input type="hidden" name="total" value="<?= $order->getTotalCents() ?>">
+                <button>Confirmar pedido</button>
+            </form>
+        <?php endif ?>
+        <p><a href="index.php">Seguir mirando</a></p>
+    </div>
+<?php endif ?>
+</div>

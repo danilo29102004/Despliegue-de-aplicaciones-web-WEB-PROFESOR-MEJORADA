@@ -1,85 +1,86 @@
 <?php
 
-if(!isset($_SESSION['user'])){
-    header('location: index.php?login');
-    exit;
-}
+$user = requireUser();
 
-if(isset($_GET['add'])){
-
-    //sacar el producto de la base de datos
-    if(isset($_POST['id']) && isset($_POST['quantity'])){
-    $product=ProductRepository::getProductById($_POST['id']);
-
-    //tener el pedido en estado carrito del usuario
-   $order=OrderRepository::getCarritoByUserId($_SESSION['user']->getId());
-
-    // crear un orderline en pedido de usuario con producto
-    if(OrderLineRepository::addOrderLineToOrder($order,$product,$_POST['quantity'])){
-        //actualizar total del pedido
-        
-        $newTotal= $order->getTotal()+($product->getPrice()*$_POST['quantity']);
-        $db=DB::connect();
-        $q="UPDATE orders SET total_price=".$newTotal." WHERE id=".$order->getId();
-        $db->query($q);
-
-        header('location: index.php?c=order&show');
-        exit;
+if (isset($_GET['add'])) {
+    requirePost();
+    $productId = postInt('id', 1, PHP_INT_MAX);
+    $quantity = postInt('quantity', 1, OrderLineRepository::MAX_UNITS);
+    if ($productId === null || $quantity === null) {
+        flash('Elige una cantidad entre 1 y ' . OrderLineRepository::MAX_UNITS . '.', 'error');
+        redirect($productId === null ? '' : 'c=product&show=' . $productId);
     }
-
-}
-//devolviendo a la vista del carrito
-   header('location: index.php');
-   exit; 
-   
-}
-// checkout del pedido
-if(isset($_GET['checkout'])){
-    $orderId = filter_input(INPUT_GET, 'checkout', FILTER_VALIDATE_INT);
-    if($orderId === false || $orderId === null || $orderId <= 0){
-        http_response_code(400);
-        exit('Identificador de pedido no válido.');
+    try {
+        OrderLineRepository::addProductToCart($user->getId(), $productId, $quantity);
+        flash('Añadido al carrito.');
+        redirect('c=order&show');
+    } catch (DomainException $e) {
+        flash($e->getMessage(), 'error');
+        redirect('c=product&show=' . $productId);
     }
-
-    OrderRepository::checkoutOrder($orderId, $_SESSION['user']->getId());
-    header('location: views/pedidoFinalizado.php');
-    exit;
-}
-//historial pedidos
-if(isset($_GET['historis'])){
-    $orders=OrderRepository::getOrdersByUserId($_SESSION['user']->getId());
-    require_once('views/historialPedidos.php');
-    exit;
 }
 
-
-if(isset($_GET['show'])){
-       $order=OrderRepository::getCarritoByUserId($_SESSION['user']->getId());
-    require_once('views/showOrderView.phtml');
-    exit;
-}
-//eliminar línea del carrito
-if(isset($_GET['deleteLine'])){
-    $lineId = filter_input(INPUT_GET, 'deleteLine', FILTER_VALIDATE_INT);
-    
-
-    OrderLineRepository::deleteOrderLine($lineId, $_SESSION['user']->getId());
-    header('location: index.php?c=order&show');
-    exit;
-}
-//eliminar pedido desde el panel de administración
-if(isset($_GET['delete']) && isset($_SESSION['user']) && $_SESSION['user']->getRol() == 'admin' && isset($_POST['id'])){
-    $orderId = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-
-    header('location: index.php?c=product&panelAdmin');
-    exit;
+if (isset($_GET['updateLine'])) {
+    requirePost();
+    $lineId = postInt('id', 1, PHP_INT_MAX);
+    $quantity = postInt('quantity', 1, OrderLineRepository::MAX_UNITS);
+    if ($lineId === null || $quantity === null) {
+        flash('Elige una cantidad entre 1 y ' . OrderLineRepository::MAX_UNITS . '.', 'error');
+    } else {
+        try {
+            OrderLineRepository::updateCartLine($user->getId(), $lineId, $quantity);
+            flash('Cantidad actualizada.');
+        } catch (DomainException $e) {
+            flash($e->getMessage(), 'error');
+        }
+    }
+    redirect('c=order&show');
 }
 
-//eliminar pedido del historial del usuario
-if(isset($_GET['delete'])){
-    $orderId = filter_input(INPUT_GET, 'delete', FILTER_VALIDATE_INT);
+if (isset($_GET['deleteLine'])) {
+    requirePost();
+    OrderLineRepository::deleteCartLine($user->getId(), postInt('id', 1, PHP_INT_MAX) ?? 0);
+    flash('Lámina quitada del carrito.');
+    redirect('c=order&show');
+}
 
-    OrderRepository::deleteOrder($orderId, $_SESSION['user']->getId());
-    header('location: index.php?c=order&historis');
-    exit;
+if (isset($_GET['checkout'])) {
+    requirePost();
+    try {
+        $orderId = OrderRepository::checkout($user->getId(), postInt('total', 0, PHP_INT_MAX) ?? -1);
+        redirect('c=order&done=' . $orderId);
+    } catch (DomainException $e) {
+        flash($e->getMessage(), 'error');
+        redirect('c=order&show');
+    }
+}
+
+if (isset($_GET['done'])) {
+    $order = OrderRepository::getOrderForUser(getId('done'), $user->getId()) ?? notFound();
+    view('pedidoFinalizado', ['order' => $order], 'Pedido confirmado');
+}
+
+if (isset($_GET['historis'])) {
+    view('historialPedidos', ['orders' => OrderRepository::getOrdersByUserId($user->getId())], 'Mis pedidos');
+}
+
+if (isset($_GET['show'])) {
+    view('showOrderView', ['order' => OrderRepository::getCarritoByUserId($user->getId())], 'Carrito');
+}
+
+// Anular un pedido desde el panel de administración.
+if (isset($_GET['deleteAdmin'])) {
+    requireAdmin();
+    requirePost();
+    $done = OrderRepository::cancelOrder(postInt('id', 1, PHP_INT_MAX) ?? 0);
+    flash($done ? 'Pedido anulado. Sus unidades vuelven a estar a la venta.' : 'Ese pedido no existe o ya estaba anulado.', $done ? 'ok' : 'error');
+    redirect('c=product&panelAdmin');
+}
+
+// Anular un pedido propio desde el historial.
+if (isset($_GET['delete'])) {
+    requirePost();
+    $done = OrderRepository::cancelOrder(postInt('id', 1, PHP_INT_MAX) ?? 0, $user->getId());
+    flash($done ? 'Pedido anulado.' : 'Ese pedido no existe o ya estaba anulado.', $done ? 'ok' : 'error');
+    redirect('c=order&historis');
 }

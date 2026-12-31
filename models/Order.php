@@ -1,49 +1,65 @@
 <?php
 
-class Order{
+class Order
+{
+    public const CART = 0;
+    public const PLACED = 1;
+    public const CANCELLED = 2;
 
-    private $id;
-    private $buyer;
-    private $total_price;
-    private $date;
-    private $status;
-    private $orderLines=[];
-
-    public function __construct($id, $buyer_id, $total_price, $date, $status) {
-        $this->id = $id;
-        $this->buyer = UserRepository::getUserById($buyer_id);
-        $this->total_price = $total_price;
-        $this->date = $date;
-        $this->status = $status;  
-        $this->orderLines = OrderLineRepository::getOrderLinesByOrderId($id);
+    /** @param OrderLine[] $orderLines */
+    public function __construct(
+        private int $id,
+        private string $buyerName,
+        private int $totalCents,
+        private string $date,
+        private int $status,
+        private array $orderLines = []
+    ) {
     }
 
-    public function getId() {
+    public function getId(): int
+    {
         return $this->id;
     }
 
-    public function getBuyer() {
-        return $this->user_id;
+    public function getBuyerName(): string
+    {
+        return $this->buyerName;
     }
 
-
-    public function getTotal() {
-        return $this->total_price;
-    }
-
-    public function getStatus() {
+    public function getStatus(): int
+    {
         return $this->status;
     }
 
-    public function getDate() {
-        return $this->date;
+    public function getDate(): string
+    {
+        return date('d/m/Y, H:i', strtotime($this->date));
     }
 
-    public function getProducts() {
-        return $this->products;
-    }
-
-    public function getOrderLines(){
+    /** @return OrderLine[] */
+    public function getOrderLines(): array
+    {
         return $this->orderLines;
+    }
+
+    public function getTotalCents(): int
+    {
+        if ($this->status !== self::CART) {
+            return $this->totalCents;
+        }
+
+        return array_sum(array_map(fn (OrderLine $line) => $line->getTotalCents(), $this->orderLines));
+    }
+
+    public function canBePlaced(): bool
+    {
+        foreach ($this->orderLines as $line) {
+            if (!$line->isAvailable()) {
+                return false;
+            }
+        }
+
+        return $this->orderLines !== [];
     }
 }

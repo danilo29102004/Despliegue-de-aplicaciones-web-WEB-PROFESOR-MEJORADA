@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= e($title) ?></title>
+    <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+    <link rel="preload" href="fuentes/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="css/tienda.css">
+    <script src="js/tienda.js" defer></script>
+</head>
+<body class="page-<?= e($name) ?>">
+<a class="skip" href="#contenido">Ir al contenido</a>
+<header class="top">
+    <a class="brand" href="index.php">Láminas</a>
+    <nav aria-label="Principal">
+        <?php if ($user && $user->getRol() === 'admin'): ?>
+            <a href="index.php?c=product&amp;panelAdmin">Pedidos</a>
+            <a href="index.php?c=product&amp;productsAdmin">Productos</a>
+        <?php elseif ($user): ?>
+            <a href="index.php?c=order&amp;historis">Mis pedidos</a>
+        <?php endif ?>
+        <?php if ($user): ?>
+            <form action="index.php?c=user&amp;logout" method="post"><?= tokenField() ?><button class="link">Salir</button></form>
+        <?php else: ?>
+            <a href="index.php?login">Entrar</a>
+        <?php endif ?>
+        <?php if (!$user || $user->getRol() !== 'admin' || $cartCount): ?>
+            <a class="cart" href="index.php?c=order&amp;show">Carrito<?php if ($cartCount): ?> <span class="count"><?= $cartCount ?></span><?php endif ?></a>
+        <?php endif ?>
+    </nav>
+</header>
+<main id="contenido">
+<?php if ($flash): ?>
+    <p class="flash <?= e($flash['type']) ?>" role="status"><?= e($flash['text']) ?></p>
+<?php endif ?>

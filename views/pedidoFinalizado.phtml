@@ -1,0 +1,14 @@
+<div class="sheet">
+<h1>Pedido <?= $order->getId() ?> confirmado</h1>
+<p>Lo tienes guardado en <a href="index.php?c=order&amp;historis">Mis pedidos</a>.</p>
+<table>
+    <thead><tr><th>Lámina</th><th class="num">Unidades</th><th class="num">Importe</th></tr></thead>
+    <tbody>
+        <?php foreach ($order->getOrderLines() as $line): ?>
+            <tr><td class="with-img"><span class="thumb <?= wall($line->getProduct()) ?>"><?= productImage($line->getProduct(), '56px', '', false) ?></span><?= e($line->getProduct()->getName()) ?></td><td class="num"><?= $line->getQuantity() ?></td><td class="num"><?= euros($line->getTotalCents()) ?></td></tr>
+        <?php endforeach ?>
+    </tbody>
+    <tfoot><tr><th colspan="2">Total</th><td class="num"><strong><?= euros($order->getTotalCents()) ?></strong></td></tr></tfoot>
+</table>
+<p><a href="index.php">Volver a la tienda</a></p>
+</div>
