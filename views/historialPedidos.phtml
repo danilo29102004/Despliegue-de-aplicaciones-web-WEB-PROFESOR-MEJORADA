@@ -1,0 +1,6 @@
+<div class="sheet">
+<h1>Mis pedidos</h1>
+<?php if ($orders === []): ?>
+    <p>Todavía no has hecho ninguno. <a href="index.php">Ver las láminas</a></p>
+<?php else: $cancelAction = 'delete'; $showBuyer = false; require __DIR__ . '/layout/pedidos.phtml'; endif ?>
+</div>

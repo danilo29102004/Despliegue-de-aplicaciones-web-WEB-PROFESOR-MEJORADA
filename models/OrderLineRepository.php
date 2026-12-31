@@ -1,86 +1,102 @@
 <?php
 
-class OrderLineRepository{
-    public static function getOrderLinesByOrderId($order_id){
-        $db=DB::connect();
-        $query="SELECT * FROM order_lines WHERE order_id=$order_id";
-        $result=$db->query($query);
-        $orderLines=[];
-        while($row=$result->fetch_assoc()){
-            $orderLines[]=new OrderLine($row['id'], $row['product_id'], $row['quantity'], $row['price'], $row['order_id']);
+class OrderLineRepository
+{
+    public const MAX_UNITS = 20;
+
+    /**
+     * Las líneas de varios pedidos con sus productos, en una sola consulta.
+     * En el carrito cuenta el precio actual; en un pedido hecho, el que se pagó.
+     *
+     * @return array<int, OrderLine[]> líneas agrupadas por número de pedido
+     */
+    public static function getOrderLinesByOrderIds(array $orderIds, bool $isCart = false): array
+    {
+        if ($orderIds === []) {
+            return [];
         }
-        return $orderLines;
-    }
+        $marks = implode(',', array_fill(0, count($orderIds), '?'));
+        $rows = DB::run(
+            "SELECT p.*, l.id AS line_id, l.order_id, l.quantity, l.price AS line_price
+             FROM order_lines l INNER JOIN products p ON p.id = l.product_id
+             WHERE l.order_id IN ($marks) ORDER BY l.id",
+            $orderIds
+        );
 
-    public static function getOrderLineById($id){
-        $db=DB::connect();
-        $query="SELECT * FROM order_lines WHERE id=$id";
-        $result=$db->query($query);
-        $orderLine=$result->fetch_assoc();
-        return new OrderLine($orderLine['id'], $orderLine['product_id'], $orderLine['quantity'], $orderLine['price'], $orderLine['order_id']);
-    }
-
-    public static function addOrderLineToOrder($order, $product, $quantity){
-        $db=DB::connect();
-        $q='INSERT into order_lines VALUES (null, '.$order->getId().', '.$product->getId().', '.$quantity.', '.$product->getPrice().')';
-        $db->query($q);
-
-        if($db->insert_id) return true;
-        else return false;
-    }
-
-    //finalizar pedido, cambiar estado de la orden a 1
-    public static function checkoutOrder($order_id){
-        $db=DB::connect();
-        $q='UPDATE orders SET status=1 WHERE id='.$order_id;
-        $db->query($q);
-        if($db->affected_rows>0) return true;
-        else return false;
-    }
-
-    public static function deleteOrderLine($line_id, $buyer_id){
-        $db = DB::connect();
-        $line_id = (int) $line_id;
-        $buyer_id = (int) $buyer_id;
-
-        $query = 'SELECT order_lines.order_id
-            FROM order_lines
-            INNER JOIN orders ON orders.id = order_lines.order_id
-            WHERE order_lines.id = ? AND orders.buyer_id = ? AND orders.status = 0';
-        $statement = $db->prepare($query);
-        $statement->bind_param('ii', $line_id, $buyer_id);
-        $statement->execute();
-        $result = $statement->get_result();
-        $line = $result->fetch_assoc();
-        $statement->close();
-
-        if(!$line){
-            return false;
+        $lines = [];
+        foreach ($rows as $row) {
+            $product = Product::fromRow($row);
+            $price = $isCart ? $product->getPriceCents() : (int) round((float) $row['line_price'] * 100);
+            $lines[(int) $row['order_id']][] = new OrderLine((int) $row['line_id'], $product, (int) $row['quantity'], $price);
         }
 
-        $order_id = (int) $line['order_id'];
-        $query = 'DELETE FROM order_lines WHERE id = ?';
-        $statement = $db->prepare($query);
-        $statement->bind_param('i', $line_id);
-        if(!$statement->execute()){
-            $statement->close();
-            return false;
-        }
-        $statement->close();
-
-        $query = 'UPDATE orders
-            SET total_price = COALESCE(
-                (SELECT SUM(quantity * price) FROM order_lines WHERE order_id = ?),
-                0
-            )
-            WHERE id = ? AND buyer_id = ? AND status = 0';
-        $statement = $db->prepare($query);
-        $statement->bind_param('iii', $order_id, $order_id, $buyer_id);
-        $updated = $statement->execute();
-        $statement->close();
-
-        return $updated;
+        return $lines;
     }
-    
-    
+
+    public static function countCartUnits(int $userId): int
+    {
+        return (int) DB::run(
+            'SELECT COALESCE(SUM(l.quantity), 0) FROM order_lines l
+             INNER JOIN orders o ON o.id = l.order_id WHERE o.buyer_id = ? AND o.status = 0',
+            [$userId]
+        )->fetchColumn();
+    }
+
+    /** Añade unidades; si el producto ya estaba en el carrito, suma en la misma línea. */
+    public static function addProductToCart(int $userId, int $productId, int $quantity): void
+    {
+        DB::transaction(function () use ($userId, $productId, $quantity): void {
+            $cartId = OrderRepository::lockCart($userId);
+            $product = ProductRepository::getProductById($productId);
+            if ($product === null) {
+                throw new DomainException('Esa lámina ya no está a la venta.');
+            }
+
+            $line = DB::run('SELECT id, quantity FROM order_lines WHERE order_id = ? AND product_id = ?', [$cartId, $productId])->fetch();
+            $total = $quantity + (int) ($line['quantity'] ?? 0);
+            self::checkQuantity($product, $total);
+
+            $price = ProductRepository::decimal($product->getPriceCents());
+            if ($line) {
+                DB::run('UPDATE order_lines SET quantity = ?, price = ? WHERE id = ?', [$total, $price, $line['id']]);
+            } else {
+                DB::run('INSERT INTO order_lines (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)', [$cartId, $productId, $total, $price]);
+            }
+        });
+    }
+
+    public static function updateCartLine(int $userId, int $lineId, int $quantity): void
+    {
+        DB::transaction(function () use ($userId, $lineId, $quantity): void {
+            $cartId = OrderRepository::lockCart($userId);
+            $productId = DB::run('SELECT product_id FROM order_lines WHERE id = ? AND order_id = ?', [$lineId, $cartId])->fetchColumn();
+            $product = $productId ? ProductRepository::getProductById((int) $productId) : null;
+            if ($product === null) {
+                throw new DomainException('Esa lámina ya no está en tu carrito.');
+            }
+            self::checkQuantity($product, $quantity);
+            DB::run('UPDATE order_lines SET quantity = ? WHERE id = ?', [$quantity, $lineId]);
+        });
+    }
+
+    public static function deleteCartLine(int $userId, int $lineId): void
+    {
+        DB::transaction(function () use ($userId, $lineId): void {
+            $cartId = OrderRepository::lockCart($userId);
+            DB::run('DELETE FROM order_lines WHERE id = ? AND order_id = ?', [$lineId, $cartId]);
+        });
+    }
+
+    private static function checkQuantity(Product $product, int $quantity): void
+    {
+        if ($product->getStock() === 0) {
+            throw new DomainException($product->getName() . ' está agotada.');
+        }
+        if ($quantity > $product->getStock()) {
+            throw new DomainException('Solo quedan ' . $product->getStock() . ' unidades de ' . $product->getName() . '.');
+        }
+        if ($quantity > self::MAX_UNITS) {
+            throw new DomainException('El máximo son ' . self::MAX_UNITS . ' unidades de cada lámina por pedido.');
+        }
+    }
 }

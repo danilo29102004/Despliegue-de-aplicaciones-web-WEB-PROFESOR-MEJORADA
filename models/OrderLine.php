@@ -1,38 +1,43 @@
 <?php
 
-class OrderLine{
-
-    private $id;
-    private $product;
-    private $quantity;
-    private $price;
-    private $order_id;
-
-    public function __construct($id, $product_id, $quantity, $price, $order_id) {
-        $this->id = $id;
-        $this->product = ProductRepository::getProductById($product_id);
-        $this->quantity = $quantity;
-        $this->price = $price;
-        $this->order_id = $order_id;
+class OrderLine
+{
+    public function __construct(
+        private int $id,
+        private Product $product,
+        private int $quantity,
+        private int $priceCents
+    ) {
     }
 
-    public function getId() {
+    public function getId(): int
+    {
         return $this->id;
     }
 
-    public function getProduct() {
+    public function getProduct(): Product
+    {
         return $this->product;
     }
 
-    public function getQuantity() {
+    public function getQuantity(): int
+    {
         return $this->quantity;
     }
 
-    public function getPrice() {
-        return $this->price;
+    public function getPriceCents(): int
+    {
+        return $this->priceCents;
     }
 
-    public function getOrder() {
-        return $this->order_id;
+    public function getTotalCents(): int
+    {
+        return $this->priceCents * $this->quantity;
+    }
+
+    /** En el carrito: si se puede comprar tal y como está ahora mismo. */
+    public function isAvailable(): bool
+    {
+        return $this->product->isActive() && $this->product->getStock() >= $this->quantity;
     }
 }
